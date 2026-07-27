@@ -11,3 +11,8 @@ build/
 .vscode/
 .idea/
 *.log
+
+# Source PDFs and derived data (large, and in this case copyrighted textbooks) —
+# regenerate locally by re-running the pipeline against your own copy of the PDFs
+pdfs/
+data/
