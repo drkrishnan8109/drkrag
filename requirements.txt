@@ -11,3 +11,12 @@ sentence-transformers==5.6.0
 chromadb==1.5.9
 langchain-groq
 python-dotenv
+langsmith
+openai
+langchain-openai
+langchain-mistralai
+langchain-ollama
+langchain-google-genai
+pandas
+langchain-anthropic
+langgraph
