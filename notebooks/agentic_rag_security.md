@@ -156,14 +156,14 @@ weights** pulled from the Ollama/HF registries are all third-party code/data.
 
 | # | Hardening | Priority | Status here |
 |---|---|---|---|
-| 2.1 | Spotlight/fence retrieved text; "data not instructions" | P0 | ➕ add to node prompts |
+| 2.1 | Spotlight/fence retrieved text; "data not instructions" | P0 | ✅ done (`fence_untrusted` in grade/generate/verify) |
 | 2.1 | Closed enum + constrained decoding for gates | P0 | ✅ done (`json_schema`) |
 | 2.2 | Loop + recursion budget | P0 | ✅ `MAX_LOOPS` + `recursion_limit` |
-| 2.2 | Wall-clock timeout + cost/token budget + input size cap | P0 | ➕ add |
+| 2.2 | Wall-clock timeout + input size cap | P0 | ✅ `MAX_SECONDS` deadline + `MAX_QUESTION_CHARS` (token/cost budget still ➕) |
 | 2.3 | `.env` gitignored, no secret logging, least privilege | P0 | ✅/➕ verify |
 | 2.4 | Local-only path for sensitive data; PII scrub / trace off | P1 | 🔶 judge is local; ➕ policy |
-| 2.5 | Trusted ingestion, provenance metadata, content hashing | P1 | 🔶 metadata kept; ➕ hashing |
-| 2.6 | Sanitize/escape answers; disclaimer + citations | P1 | ➕ add at render |
+| 2.5 | Trusted ingestion, provenance metadata, content hashing | P1 | ✅ `screen_documents_for_ingest` (hash + dedup + drop poisoned) |
+| 2.6 | Sanitize/escape answers; disclaimer + citations | P1 | ✅ `guardrails.guard()` on the serving path |
 | 2.7 | Ollama bound to loopback only | P1 | ➕ verify `OLLAMA_HOST` |
 | 2.8 | Tool allowlist + sandbox (when tools are added) | P2 | n/a yet (retrieve is read-only) |
 | 2.9 | AuthN/AuthZ + rate limits (if served) | P2 | n/a (local notebook) |
