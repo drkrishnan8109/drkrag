@@ -10,6 +10,13 @@ from src.embeddings import (
     EmbeddingManager,
     VectorStore,
 )
+from src.pinecone_store import (
+    PineconeVectorStore,
+)
+from src.keyword_search import (
+    BM25Index,
+    content_key,
+)
 
 __all__ = [
     "process_all_pdfs",
@@ -18,4 +25,7 @@ __all__ = [
     "PROJECT_ROOT",
     "EmbeddingManager",
     "VectorStore",
+    "PineconeVectorStore",
+    "BM25Index",
+    "content_key",
 ]

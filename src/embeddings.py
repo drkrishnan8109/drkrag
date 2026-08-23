@@ -18,8 +18,9 @@ Typical use:
     vectorstore.add_documents(chunks, embeddings)
 """
 
+import hashlib
 import os
-import uuid
+import re
 from pathlib import Path
 from typing import Any, List
 
@@ -237,7 +238,18 @@ class VectorStore:
 
     def add_documents(self, documents: List[Any], embeddings: np.ndarray):
         """
-        Add documents and their embeddings to the vector store
+        Add documents and their embeddings to the vector store.
+
+        Idempotent: re-running this with the same documents overwrites the existing
+        records instead of appending copies. Two things make that work — a
+        content-derived id (see `_document_id`) and `upsert` rather than `add`.
+
+        Previously the id was `f"doc_{uuid.uuid4().hex[:8]}_{i}"`. Chroma deduplicates
+        by id and nothing else — it never inspects content — so a fresh uuid on every
+        call meant every re-run of the embedding cell appended a full second copy of
+        the corpus. Twenty runs left ~224k records for ~11k distinct chunks, which
+        crowded the top-k with the same chunk repeated and, once BM25 was added, would
+        also have skewed document frequencies and corrupted its IDF weighting.
 
         Args:
             documents: List of LangChain documents
@@ -253,10 +265,20 @@ class VectorStore:
         metadatas = []
         documents_text = []
         embeddings_list = []
+        seen_ids = set()
+        within_batch_dupes = 0
 
         for i, (doc, embedding) in enumerate(zip(documents, embeddings)):
-            # Generate unique ID
-            doc_id = f"doc_{uuid.uuid4().hex[:8]}_{i}"
+            # Content-derived ID -> the same chunk always maps to the same record.
+            doc_id = self._document_id(doc)
+
+            # Chroma rejects a single call containing repeated ids, so collapse
+            # duplicates here. These are genuine repeats within `documents` (identical
+            # text on the same source page), not an artefact of re-running.
+            if doc_id in seen_ids:
+                within_batch_dupes += 1
+                continue
+            seen_ids.add(doc_id)
             ids.append(doc_id)
 
             # Prepare metadata
@@ -271,20 +293,45 @@ class VectorStore:
             # Embedding
             embeddings_list.append(embedding.tolist())
 
-        # Add to collection in batches (Chroma caps how many records a single add() call accepts)
+        if within_batch_dupes:
+            print(f"Collapsed {within_batch_dupes} duplicate chunks (identical text) "
+                  f"-> {len(ids)} distinct records.")
+
+        # Write in batches (Chroma caps how many records a single call accepts).
+        # upsert, not add: with content-derived ids, re-running overwrites each record
+        # in place rather than appending a duplicate.
         max_batch_size = self.client.get_max_batch_size()
         try:
             for start in range(0, len(ids), max_batch_size):
                 end = start + max_batch_size
-                self.collection.add(
+                self.collection.upsert(
                     ids=ids[start:end],
                     embeddings=embeddings_list[start:end],
                     metadatas=metadatas[start:end],
                     documents=documents_text[start:end]
                 )
-            print(f"Successfully added {len(documents)} documents to vector store")
+            print(f"Successfully upserted {len(ids)} documents to vector store")
             print(f"Total documents in collection: {self.collection.count()}")
 
         except Exception as e:
             print(f"Error adding documents to vector store: {e}")
             raise
+
+    @staticmethod
+    def _document_id(doc: Any) -> str:
+        """Stable, content-derived id for a chunk.
+
+        Keyed on source file + page + normalised text, so the same chunk yields the
+        same id on every run (making writes idempotent) while the SAME text appearing
+        in two different textbooks stays two records — provenance is worth keeping in
+        a medical corpus, where citing the right source matters. Whitespace is
+        collapsed first so trivial re-formatting doesn't mint a new record.
+
+        Mirrors `src.keyword_search.content_key`, which keys on text alone because its
+        job is the opposite: collapsing identical text across arms during fusion.
+        """
+        meta = getattr(doc, "metadata", {}) or {}
+        source = str(meta.get("source_file", ""))
+        page = str(meta.get("page", ""))
+        text = re.sub(r"\s+", " ", doc.page_content).strip()
+        return hashlib.sha1(f"{source}|{page}|{text}".encode("utf-8")).hexdigest()
